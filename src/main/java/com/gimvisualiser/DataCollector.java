@@ -24,6 +24,7 @@ import java.util.Map;
 public class DataCollector
 {
     private static final Logger log = LoggerFactory.getLogger(DataCollector.class);
+    private static final int LOOTING_BAG_CONTAINER_ID = 516;
 
     private final Client client;
 
@@ -137,8 +138,7 @@ public class DataCollector
 
     public void updateLootingBag(int containerId)
     {
-        // Looting bag container ID is 516
-        if (containerId == 516)
+        if (containerId == LOOTING_BAG_CONTAINER_ID)
         {
             ItemContainer container = client.getItemContainer(containerId);
             if (container != null)

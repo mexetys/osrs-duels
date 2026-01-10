@@ -274,11 +274,15 @@ public class SyncService
         scheduler.shutdown();
         try
         {
-            scheduler.awaitTermination(5, TimeUnit.SECONDS);
+            if (!scheduler.awaitTermination(5, TimeUnit.SECONDS))
+            {
+                scheduler.shutdownNow();
+            }
         }
         catch (InterruptedException e)
         {
-            Thread.currentThread().interrupt();
+            log.debug("Shutdown interrupted, forcing shutdown");
+            scheduler.shutdownNow();
         }
     }
 }

@@ -11,6 +11,7 @@ import net.runelite.api.InventoryID;
 import net.runelite.api.events.GameStateChanged;
 import net.runelite.api.events.ItemContainerChanged;
 import net.runelite.api.events.StatChanged;
+import net.runelite.api.events.WidgetClosed;
 import net.runelite.api.events.WidgetLoaded;
 import net.runelite.api.widgets.InterfaceID;
 import net.runelite.client.callback.ClientThread;
@@ -34,6 +35,7 @@ import java.awt.image.BufferedImage;
 public class GimVisualiserPlugin extends Plugin
 {
     private static final Logger log = LoggerFactory.getLogger(GimVisualiserPlugin.class);
+    private static final int LOOTING_BAG_CONTAINER_ID = 516;
 
     @Inject
     private Client client;
@@ -142,7 +144,7 @@ public class GimVisualiserPlugin extends Plugin
         {
             scheduleSync();
         }
-        else if (containerId == 516) // Looting bag
+        else if (containerId == LOOTING_BAG_CONTAINER_ID)
         {
             dataCollector.updateLootingBag(containerId);
             scheduleSync();
@@ -162,6 +164,16 @@ public class GimVisualiserPlugin extends Plugin
             // Collection log opened - would need additional logic to extract items
             // This is a placeholder for collection log integration
             log.debug("Collection log opened");
+        }
+    }
+
+    @Subscribe
+    public void onWidgetClosed(WidgetClosed event)
+    {
+        if (event.getGroupId() == InterfaceID.BANK)
+        {
+            bankOpen = false;
+            scheduleSync();
         }
     }
 
