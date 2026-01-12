@@ -271,18 +271,6 @@ public class SyncService
 
     public void shutdown()
     {
-        scheduler.shutdown();
-        try
-        {
-            if (!scheduler.awaitTermination(5, TimeUnit.SECONDS))
-            {
-                scheduler.shutdownNow();
-            }
-        }
-        catch (InterruptedException e)
-        {
-            log.debug("Shutdown interrupted, forcing shutdown");
-            scheduler.shutdownNow();
-        }
+        scheduler.shutdownNow();
     }
 }
