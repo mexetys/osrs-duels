@@ -1,7 +1,8 @@
-package com.gimvisualiser;
+package com.osrsduels;
 
-import com.gimvisualiser.models.SyncPayload;
+import com.osrsduels.models.SyncPayload;
 import com.google.gson.Gson;
+import net.runelite.client.RuneLite;
 import okhttp3.Call;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -12,44 +13,34 @@ import okhttp3.Request;
 import okhttp3.RequestBody;
 import okhttp3.Response;
 
-import javax.inject.Inject;
-import javax.inject.Singleton;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.util.Queue;
-import java.util.concurrent.ConcurrentLinkedQueue;
-import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.zip.GZIPOutputStream;
 
-@Singleton
 public class SyncService
 {
     private static final Logger log = LoggerFactory.getLogger(SyncService.class);
 
+    private static final String USER_AGENT = RuneLite.USER_AGENT + " (OsrsDuels)";
     private static final MediaType JSON = MediaType.get("application/json; charset=utf-8");
     private static final MediaType GZIP_JSON = MediaType.get("application/json");
     private static final int GZIP_THRESHOLD = 5 * 1024; // 5KB
-    private static final long DEBOUNCE_MS = 500;
-    private static final int MAX_RETRY_QUEUE_SIZE = 10;
-    private static final long RETRY_INTERVAL_MS = 30000; // 30 seconds
+    private static final String API_BASE_URL = "https://osrs-duels.vercel.app";
 
     private final OkHttpClient httpClient;
     private final Gson gson;
-    private final GimVisualiserConfig config;
-    private final ScheduledExecutorService scheduler;
-    private final Queue<SyncPayload> retryQueue;
+    private final OsrsDuelsConfig config;
+    private final ScheduledExecutorService executor;
 
-    private ScheduledFuture<?> pendingSync;
-    private SyncPayload pendingPayload;
+    private ScheduledFuture<?> periodicSync;
     private volatile SyncStatus status = SyncStatus.DISCONNECTED;
     private volatile long lastSyncTime = 0;
     private volatile String lastError = null;
-
-    private SyncStatusListener statusListener;
+    private volatile SyncStatusListener statusListener;
 
     public enum SyncStatus
     {
@@ -64,17 +55,18 @@ public class SyncService
         void onStatusChange(SyncStatus status, long lastSyncTime, String error);
     }
 
-    @Inject
-    public SyncService(GimVisualiserConfig config, Gson gson, OkHttpClient httpClient)
+    public SyncService(OsrsDuelsConfig config, Gson gson, OkHttpClient okHttpClient, ScheduledExecutorService executor)
     {
         this.config = config;
         this.gson = gson;
-        this.httpClient = httpClient;
-        this.scheduler = Executors.newSingleThreadScheduledExecutor();
-        this.retryQueue = new ConcurrentLinkedQueue<>();
+        this.executor = executor;
 
-        // Start retry processor
-        scheduler.scheduleAtFixedRate(this::processRetryQueue, RETRY_INTERVAL_MS, RETRY_INTERVAL_MS, TimeUnit.MILLISECONDS);
+        // Create a derived client with custom timeouts (shares connection pool with RuneLite)
+        this.httpClient = okHttpClient.newBuilder()
+            .connectTimeout(30, TimeUnit.SECONDS)
+            .readTimeout(30, TimeUnit.SECONDS)
+            .writeTimeout(30, TimeUnit.SECONDS)
+            .build();
     }
 
     public void setStatusListener(SyncStatusListener listener)
@@ -82,45 +74,53 @@ public class SyncService
         this.statusListener = listener;
     }
 
-    public void scheduleSync(SyncPayload payload)
+    public synchronized void startPeriodicSync(Runnable syncTask)
     {
-        if (!config.syncEnabled() || config.apiSyncKey().isEmpty())
-        {
-            log.debug("Sync disabled or no API key configured");
-            return;
-        }
+        stopPeriodicSync();
 
-        synchronized (this)
-        {
-            pendingPayload = payload;
+        int intervalSeconds = config.syncIntervalSeconds();
+        log.info("Starting periodic sync every {} seconds", intervalSeconds);
 
-            if (pendingSync != null && !pendingSync.isDone())
+        periodicSync = executor.scheduleAtFixedRate(() -> {
+            try
             {
-                pendingSync.cancel(false);
-            }
+                if (!config.syncEnabled() || config.apiSyncKey().isEmpty())
+                {
+                    return;
+                }
 
-            pendingSync = scheduler.schedule(this::executeSync, DEBOUNCE_MS, TimeUnit.MILLISECONDS);
+                log.debug("Periodic sync tick firing");
+                syncTask.run();
+            }
+            catch (Exception e)
+            {
+                log.error("Periodic sync task error", e);
+            }
+        }, intervalSeconds, intervalSeconds, TimeUnit.SECONDS);
+    }
+
+    public synchronized void stopPeriodicSync()
+    {
+        if (periodicSync != null)
+        {
+            periodicSync.cancel(false);
+            periodicSync = null;
+            log.info("Stopped periodic sync");
         }
     }
 
-    private void executeSync()
+    public void forceSync(SyncPayload payload)
     {
-        SyncPayload payload;
-        synchronized (this)
+        if (config.apiSyncKey().isEmpty())
         {
-            payload = pendingPayload;
-            pendingPayload = null;
-        }
-
-        if (payload == null)
-        {
+            log.debug("No API key configured, skipping sync");
             return;
         }
 
-        sendSync(payload, false);
+        sendSync(payload);
     }
 
-    private void sendSync(SyncPayload payload, boolean isRetry)
+    private void sendSync(SyncPayload payload)
     {
         updateStatus(SyncStatus.SYNCING, null);
 
@@ -130,8 +130,9 @@ public class SyncService
 
         RequestBody requestBody;
         Request.Builder requestBuilder = new Request.Builder()
-            .url(config.apiBaseUrl() + "/api/sync")
-            .addHeader("Authorization", "Bearer " + config.apiSyncKey());
+            .url(API_BASE_URL + "/api/sync")
+            .header("User-Agent", USER_AGENT)
+            .header("Authorization", "Bearer " + config.apiSyncKey());
 
         if (useGzip)
         {
@@ -139,7 +140,7 @@ public class SyncService
             {
                 byte[] gzipped = gzip(body);
                 requestBody = RequestBody.create(GZIP_JSON, gzipped);
-                requestBuilder.addHeader("Content-Encoding", "gzip");
+                requestBuilder.header("Content-Encoding", "gzip");
                 log.debug("Using GZIP compression: {} -> {} bytes", body.length, gzipped.length);
             }
             catch (IOException e)
@@ -161,7 +162,7 @@ public class SyncService
             public void onFailure(Call call, IOException e)
             {
                 log.error("Sync failed", e);
-                handleSyncFailure(payload, isRetry, e.getMessage());
+                updateStatus(SyncStatus.ERROR, e.getMessage());
             }
 
             @Override
@@ -173,19 +174,23 @@ public class SyncService
                     {
                         lastSyncTime = System.currentTimeMillis();
                         updateStatus(SyncStatus.CONNECTED, null);
-                        log.info("Sync successful for {}", payload.getRsn());
+                        log.debug("Sync successful for {}", payload.getRsn());
                     }
                     else
                     {
                         String errorBody = response.body() != null ? response.body().string() : "Unknown error";
+                        if (errorBody.length() > 500)
+                        {
+                            errorBody = errorBody.substring(0, 500);
+                        }
                         log.error("Sync failed with status {}: {}", response.code(), errorBody);
-                        handleSyncFailure(payload, isRetry, "HTTP " + response.code() + ": " + errorBody);
+                        updateStatus(SyncStatus.ERROR, "HTTP " + response.code() + ": " + errorBody);
                     }
                 }
                 catch (IOException e)
                 {
                     log.error("Error reading response", e);
-                    handleSyncFailure(payload, isRetry, e.getMessage());
+                    updateStatus(SyncStatus.ERROR, e.getMessage());
                 }
                 finally
                 {
@@ -195,47 +200,15 @@ public class SyncService
         });
     }
 
-    private void handleSyncFailure(SyncPayload payload, boolean isRetry, String error)
-    {
-        updateStatus(SyncStatus.ERROR, error);
-
-        if (!isRetry && retryQueue.size() < MAX_RETRY_QUEUE_SIZE)
-        {
-            retryQueue.offer(payload);
-            log.debug("Added payload to retry queue. Queue size: {}", retryQueue.size());
-        }
-    }
-
-    private void processRetryQueue()
-    {
-        SyncPayload payload = retryQueue.poll();
-        if (payload != null)
-        {
-            log.debug("Retrying sync from queue. Remaining: {}", retryQueue.size());
-            // Update timestamp for retry
-            payload = SyncPayload.builder()
-                .rsn(payload.getRsn())
-                .timestamp(System.currentTimeMillis())
-                .combatLevel(payload.getCombatLevel())
-                .bank(payload.getBank())
-                .inventory(payload.getInventory())
-                .equipment(payload.getEquipment())
-                .skills(payload.getSkills())
-                .collectionLog(payload.getCollectionLog())
-                .lootingBag(payload.getLootingBag())
-                .build();
-            sendSync(payload, true);
-        }
-    }
-
     private void updateStatus(SyncStatus newStatus, String error)
     {
         this.status = newStatus;
         this.lastError = error;
 
-        if (statusListener != null)
+        SyncStatusListener listener = this.statusListener;
+        if (listener != null)
         {
-            statusListener.onStatusChange(status, lastSyncTime, lastError);
+            listener.onStatusChange(status, lastSyncTime, lastError);
         }
     }
 
@@ -264,13 +237,9 @@ public class SyncService
         return lastError;
     }
 
-    public void forceSync(SyncPayload payload)
+    public synchronized void shutdown()
     {
-        sendSync(payload, false);
-    }
-
-    public void shutdown()
-    {
-        scheduler.shutdownNow();
+        stopPeriodicSync();
+        statusListener = null;
     }
 }

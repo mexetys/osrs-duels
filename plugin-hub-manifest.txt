@@ -1,0 +1,10 @@
+## Plugin Hub Manifest
+## This file is NOT part of the plugin itself.
+## Copy this content into a file named "osrs-duels" in the plugins/ directory
+## of your fork of https://github.com/runelite/plugin-hub
+##
+## Update the commit hash to the latest commit on your public repo before submitting.
+
+repository=https://github.com/mexetys/osrs-duels.git
+commit=REPLACE_WITH_FULL_40_CHAR_COMMIT_HASH
+warning=This plugin submits your player data to osrs-duels.vercel.app, a third-party server not controlled or verified by RuneLite developers.

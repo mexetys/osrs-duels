@@ -1,42 +1,34 @@
-# GIM Visualiser
+# OSRS Duels
 
-A RuneLite plugin that syncs Group Ironman player data to a web dashboard for visualization.
+A RuneLite plugin that syncs player data to the OSRS Duels web dashboard.
 
 ## Features
 
-- **Automatic Data Sync**: Automatically syncs your player data when changes occur
-- **Bank Tracking**: Tracks all items in your bank
-- **Inventory & Equipment**: Monitors your current inventory and equipped items
-- **Skills**: Tracks all skill levels and experience
-- **Looting Bag**: Tracks items in your looting bag
-- **Collection Log**: Captures collection log data when opened
+- Configurable sync interval (5-3600 seconds)
+- Bank, inventory, equipment, skills, looting bag tracking
+- Manual "Sync Now" button
+- GZIP compression for large payloads
+- Automatic retry on failed syncs
+- Sidebar panel with sync status indicator
 
 ## Configuration
 
 | Setting | Description |
 |---------|-------------|
-| API Sync Key | Your authentication key for the GIM Visualiser webapp |
-| API Base URL | The URL of your GIM Visualiser webapp (default: http://localhost:3000) |
-| Enable Sync | Toggle automatic data syncing on/off |
+| API Sync Key | Your authentication key for the OSRS Duels server |
+| API Base URL | The URL of your OSRS Duels API (default: http://localhost:3000) |
+| Enable Sync | Toggle automatic syncing on/off |
+| Sync Interval | How often to sync data (default: 30 seconds) |
 
-## Setup
+## Development
 
-1. Install the plugin from the RuneLite Plugin Hub
-2. Configure the plugin with your API key and webapp URL in the RuneLite settings
-3. The plugin will automatically sync your data while you play
+```bash
+# Build
+./gradlew jar
 
-## How It Works
-
-The plugin listens for game events (bank changes, inventory changes, stat changes, etc.) and sends the data to your configured webapp endpoint. Data is compressed using GZIP for large payloads and includes automatic retry logic for failed syncs.
-
-## Companion Webapp
-
-This plugin is designed to work with the GIM Visualiser webapp, which provides:
-- Combined bank view across all group members
-- Gear setup checking
-- STASH unit tracking
-- Skills comparison
-- Collection log aggregation
+# Run in dev mode (launches RuneLite with plugin loaded)
+./gradlew runClient
+```
 
 ## License
 

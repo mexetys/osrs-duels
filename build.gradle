@@ -3,14 +3,13 @@ plugins {
 }
 
 repositories {
-    mavenLocal()
     maven {
         url = 'https://repo.runelite.net'
     }
     mavenCentral()
 }
 
-def runeLiteVersion = '1.12.10'
+def runeLiteVersion = 'latest.release'
 
 dependencies {
     compileOnly group: 'net.runelite', name: 'client', version: runeLiteVersion
@@ -24,7 +23,7 @@ test {
     jvmArgs = ['-ea', '-Xmx768m']
 }
 
-group = 'com.gimvisualiser'
+group = 'com.osrsduels'
 version = '1.0.0'
 
 java {
@@ -34,4 +33,20 @@ java {
 
 tasks.withType(JavaCompile) {
     options.encoding = 'UTF-8'
+}
+
+task runClient(type: JavaExec) {
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'com.osrsduels.OsrsDuelsPluginTest'
+    jvmArgs = [
+        '-ea',
+        '-Xmx768m',
+        '-Xss2m',
+        '-Dsun.java2d.metal=false',
+        '-Dsun.java2d.opengl=true',
+        '-Dapple.awt.application.appearance=system',
+        '--add-opens=java.base/java.net=ALL-UNNAMED',
+        '--add-opens=java.base/java.io=ALL-UNNAMED',
+        '--add-opens=java.desktop/com.apple.eawt=ALL-UNNAMED'
+    ]
 }

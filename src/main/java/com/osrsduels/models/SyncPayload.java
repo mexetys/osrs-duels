@@ -1,4 +1,4 @@
-package com.gimvisualiser.models;
+package com.osrsduels.models;
 
 import java.util.List;
 import java.util.Map;
@@ -12,7 +12,6 @@ public class SyncPayload
     private List<ItemStack> inventory;
     private Map<String, ItemStack> equipment;
     private Map<String, SkillData> skills;
-    private List<Integer> collectionLog;
     private List<ItemStack> lootingBag;
 
     public SyncPayload() {}
@@ -38,9 +37,6 @@ public class SyncPayload
     public Map<String, SkillData> getSkills() { return skills; }
     public void setSkills(Map<String, SkillData> skills) { this.skills = skills; }
 
-    public List<Integer> getCollectionLog() { return collectionLog; }
-    public void setCollectionLog(List<Integer> collectionLog) { this.collectionLog = collectionLog; }
-
     public List<ItemStack> getLootingBag() { return lootingBag; }
     public void setLootingBag(List<ItemStack> lootingBag) { this.lootingBag = lootingBag; }
 
@@ -57,7 +53,6 @@ public class SyncPayload
         public Builder inventory(List<ItemStack> inventory) { payload.inventory = inventory; return this; }
         public Builder equipment(Map<String, ItemStack> equipment) { payload.equipment = equipment; return this; }
         public Builder skills(Map<String, SkillData> skills) { payload.skills = skills; return this; }
-        public Builder collectionLog(List<Integer> collectionLog) { payload.collectionLog = collectionLog; return this; }
         public Builder lootingBag(List<ItemStack> lootingBag) { payload.lootingBag = lootingBag; return this; }
         public SyncPayload build() { return payload; }
     }

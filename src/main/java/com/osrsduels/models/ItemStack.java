@@ -1,4 +1,4 @@
-package com.gimvisualiser.models;
+package com.osrsduels.models;
 
 public class ItemStack
 {

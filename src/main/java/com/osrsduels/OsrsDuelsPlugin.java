@@ -1,6 +1,6 @@
-package com.gimvisualiser;
+package com.osrsduels;
 
-import com.gimvisualiser.models.SyncPayload;
+import com.osrsduels.models.SyncPayload;
 import com.google.gson.Gson;
 import com.google.inject.Provides;
 import net.runelite.api.Client;
@@ -10,12 +10,12 @@ import net.runelite.api.GameState;
 import net.runelite.api.InventoryID;
 import net.runelite.api.events.GameStateChanged;
 import net.runelite.api.events.ItemContainerChanged;
-import net.runelite.api.events.StatChanged;
 import net.runelite.api.events.WidgetClosed;
 import net.runelite.api.events.WidgetLoaded;
 import net.runelite.api.widgets.InterfaceID;
 import net.runelite.client.callback.ClientThread;
 import net.runelite.client.config.ConfigManager;
+import net.runelite.client.events.ConfigChanged;
 import net.runelite.client.eventbus.Subscribe;
 import net.runelite.client.plugins.Plugin;
 import net.runelite.client.plugins.PluginDescriptor;
@@ -26,16 +26,16 @@ import okhttp3.OkHttpClient;
 
 import javax.inject.Inject;
 import java.awt.image.BufferedImage;
+import java.util.concurrent.ScheduledExecutorService;
 
 @PluginDescriptor(
-    name = "GIM Visualiser",
-    description = "Syncs Group Ironman player data to a web dashboard",
-    tags = {"gim", "group", "ironman", "sync", "visualiser"}
+    name = "OSRS Duels",
+    description = "Syncs player data to the OSRS Duels web dashboard",
+    tags = {"osrs", "duels", "sync", "bank", "skills"}
 )
-public class GimVisualiserPlugin extends Plugin
+public class OsrsDuelsPlugin extends Plugin
 {
-    private static final Logger log = LoggerFactory.getLogger(GimVisualiserPlugin.class);
-    private static final int LOOTING_BAG_CONTAINER_ID = 516;
+    private static final Logger log = LoggerFactory.getLogger(OsrsDuelsPlugin.class);
 
     @Inject
     private Client client;
@@ -44,7 +44,7 @@ public class GimVisualiserPlugin extends Plugin
     private ClientThread clientThread;
 
     @Inject
-    private GimVisualiserConfig config;
+    private OsrsDuelsConfig config;
 
     @Inject
     private ClientToolbar clientToolbar;
@@ -55,28 +55,32 @@ public class GimVisualiserPlugin extends Plugin
     @Inject
     private Gson gson;
 
+    @Inject
+    private ScheduledExecutorService executor;
+
     private DataCollector dataCollector;
     private SyncService syncService;
-    private GimVisualiserPanel panel;
+    private OsrsDuelsPanel panel;
     private NavigationButton navButton;
 
-    private boolean bankOpen = false;
+    private volatile boolean bankOpen = false;
+    private volatile boolean periodicSyncStarted = false;
 
     @Override
     protected void startUp() throws Exception
     {
-        log.info("GIM Visualiser starting up");
+        log.info("OSRS Duels starting up");
 
         dataCollector = new DataCollector(client);
-        syncService = new SyncService(config, gson, okHttpClient);
+        syncService = new SyncService(config, gson, okHttpClient, executor);
 
-        panel = new GimVisualiserPanel(this, config);
+        panel = new OsrsDuelsPanel(this, config);
         syncService.setStatusListener(panel);
 
         BufferedImage icon;
         try
         {
-            icon = ImageUtil.loadImageResource(getClass(), "/com/gimvisualiser/icon.png");
+            icon = ImageUtil.loadImageResource(getClass(), "/com/osrsduels/icon.png");
         }
         catch (Exception e)
         {
@@ -85,7 +89,7 @@ public class GimVisualiserPlugin extends Plugin
         }
 
         navButton = NavigationButton.builder()
-            .tooltip("GIM Visualiser")
+            .tooltip("OSRS Duels")
             .icon(icon)
             .priority(10)
             .panel(panel)
@@ -97,11 +101,28 @@ public class GimVisualiserPlugin extends Plugin
     @Override
     protected void shutDown() throws Exception
     {
-        log.info("GIM Visualiser shutting down");
+        log.info("OSRS Duels shutting down");
 
         clientToolbar.removeNavigation(navButton);
         syncService.shutdown();
         dataCollector.clearCache();
+        bankOpen = false;
+        periodicSyncStarted = false;
+    }
+
+    @Subscribe
+    public void onConfigChanged(ConfigChanged event)
+    {
+        if (!"osrsduels".equals(event.getGroup()))
+        {
+            return;
+        }
+
+        if ("syncIntervalSeconds".equals(event.getKey()) && periodicSyncStarted)
+        {
+            log.info("Sync interval changed, restarting periodic sync");
+            syncService.startPeriodicSync(this::doPeriodicSync);
+        }
     }
 
     @Subscribe
@@ -109,19 +130,38 @@ public class GimVisualiserPlugin extends Plugin
     {
         if (event.getGameState() == GameState.LOGGED_IN)
         {
-            // Slight delay to ensure player data is available
-            clientThread.invokeLater(() -> {
-                if (dataCollector.hasData())
-                {
-                    log.debug("Logged in, scheduling initial sync");
-                    scheduleSync();
-                }
-            });
+            if (!periodicSyncStarted)
+            {
+                clientThread.invokeLater(() -> {
+                    if (dataCollector.hasData())
+                    {
+                        log.info("Logged in, starting periodic sync");
+                        periodicSyncStarted = true;
+                        syncService.startPeriodicSync(this::doPeriodicSync);
+                    }
+                });
+            }
         }
         else if (event.getGameState() == GameState.LOGIN_SCREEN)
         {
+            periodicSyncStarted = false;
+            syncService.stopPeriodicSync();
             dataCollector.clearCache();
         }
+    }
+
+    private void doPeriodicSync()
+    {
+        clientThread.invokeLater(() -> {
+            if (dataCollector.hasData())
+            {
+                SyncPayload payload = dataCollector.collectFullPayload();
+                if (payload != null)
+                {
+                    syncService.forceSync(payload);
+                }
+            }
+        });
     }
 
     @Subscribe
@@ -136,18 +176,9 @@ public class GimVisualiserPlugin extends Plugin
                 dataCollector.updateBank();
             }
         }
-        else if (containerId == InventoryID.INVENTORY.getId())
+        else if (containerId == DataCollector.LOOTING_BAG_CONTAINER_ID)
         {
-            scheduleSync();
-        }
-        else if (containerId == InventoryID.EQUIPMENT.getId())
-        {
-            scheduleSync();
-        }
-        else if (containerId == LOOTING_BAG_CONTAINER_ID)
-        {
-            dataCollector.updateLootingBag(containerId);
-            scheduleSync();
+            dataCollector.updateLootingBag();
         }
     }
 
@@ -159,12 +190,6 @@ public class GimVisualiserPlugin extends Plugin
             bankOpen = true;
             dataCollector.updateBank();
         }
-        else if (event.getGroupId() == InterfaceID.COLLECTION_LOG)
-        {
-            // Collection log opened - would need additional logic to extract items
-            // This is a placeholder for collection log integration
-            log.debug("Collection log opened");
-        }
     }
 
     @Subscribe
@@ -173,63 +198,35 @@ public class GimVisualiserPlugin extends Plugin
         if (event.getGroupId() == InterfaceID.BANK)
         {
             bankOpen = false;
-            scheduleSync();
-        }
-    }
-
-    @Subscribe
-    public void onStatChanged(StatChanged event)
-    {
-        scheduleSync();
-    }
-
-    private void scheduleSync()
-    {
-        if (!config.syncEnabled() || !dataCollector.hasData())
-        {
-            return;
-        }
-
-        SyncPayload payload = dataCollector.collectFullPayload();
-        if (payload != null)
-        {
-            syncService.scheduleSync(payload);
         }
     }
 
     public void forceSync()
     {
-        if (!dataCollector.hasData())
+        if (config.apiSyncKey().isEmpty())
         {
-            log.warn("Cannot sync - no player data available");
+            log.warn("Cannot sync - no API key configured");
             return;
         }
 
-        SyncPayload payload = dataCollector.collectFullPayload();
-        if (payload != null)
-        {
-            syncService.forceSync(payload);
-        }
-    }
+        clientThread.invokeLater(() -> {
+            if (!dataCollector.hasData())
+            {
+                log.warn("Cannot sync - no player data available");
+                return;
+            }
 
-    public SyncService.SyncStatus getSyncStatus()
-    {
-        return syncService.getStatus();
-    }
-
-    public long getLastSyncTime()
-    {
-        return syncService.getLastSyncTime();
-    }
-
-    public String getLastError()
-    {
-        return syncService.getLastError();
+            SyncPayload payload = dataCollector.collectFullPayload();
+            if (payload != null)
+            {
+                syncService.forceSync(payload);
+            }
+        });
     }
 
     @Provides
-    GimVisualiserConfig provideConfig(ConfigManager configManager)
+    OsrsDuelsConfig provideConfig(ConfigManager configManager)
     {
-        return configManager.getConfig(GimVisualiserConfig.class);
+        return configManager.getConfig(OsrsDuelsConfig.class);
     }
 }
