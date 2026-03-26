@@ -6,5 +6,5 @@
 ## Update the commit hash to the latest commit on your public repo before submitting.
 
 repository=https://github.com/mexetys/osrs-duels.git
-commit=REPLACE_WITH_FULL_40_CHAR_COMMIT_HASH
+commit=207a0b4cbaa959fea2492d8327ed5eef1a45a948
 warning=This plugin submits your player data to osrs-duels.vercel.app, a third-party server not controlled or verified by RuneLite developers.

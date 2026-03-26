@@ -1,6 +1,6 @@
-package com.osrsduels;
+package com.playerstatssync;
 
-import com.osrsduels.models.SyncPayload;
+import com.playerstatssync.models.SyncPayload;
 import com.google.gson.Gson;
 import net.runelite.client.RuneLite;
 import okhttp3.Call;
@@ -25,15 +25,14 @@ public class SyncService
 {
     private static final Logger log = LoggerFactory.getLogger(SyncService.class);
 
-    private static final String USER_AGENT = RuneLite.USER_AGENT + " (OsrsDuels)";
+    private static final String USER_AGENT = RuneLite.USER_AGENT + " (PlayerStatsSync)";
     private static final MediaType JSON = MediaType.get("application/json; charset=utf-8");
     private static final MediaType GZIP_JSON = MediaType.get("application/json");
     private static final int GZIP_THRESHOLD = 5 * 1024; // 5KB
-    private static final String API_BASE_URL = "https://osrs-duels.vercel.app";
 
     private final OkHttpClient httpClient;
     private final Gson gson;
-    private final OsrsDuelsConfig config;
+    private final PlayerStatsSyncConfig config;
     private final ScheduledExecutorService executor;
 
     private ScheduledFuture<?> periodicSync;
@@ -55,7 +54,7 @@ public class SyncService
         void onStatusChange(SyncStatus status, long lastSyncTime, String error);
     }
 
-    public SyncService(OsrsDuelsConfig config, Gson gson, OkHttpClient okHttpClient, ScheduledExecutorService executor)
+    public SyncService(PlayerStatsSyncConfig config, Gson gson, OkHttpClient okHttpClient, ScheduledExecutorService executor)
     {
         this.config = config;
         this.gson = gson;
@@ -130,7 +129,7 @@ public class SyncService
 
         RequestBody requestBody;
         Request.Builder requestBuilder = new Request.Builder()
-            .url(API_BASE_URL + "/api/sync")
+            .url(config.apiBaseUrl() + "/api/sync")
             .header("User-Agent", USER_AGENT)
             .header("Authorization", "Bearer " + config.apiSyncKey());
 

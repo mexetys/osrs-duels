@@ -23,3 +23,7 @@ Thumbs.db
 
 # Local configuration
 local.properties
+
+# SSH keys
+github2026
+github2026.pub

@@ -23,7 +23,7 @@ test {
     jvmArgs = ['-ea', '-Xmx768m']
 }
 
-group = 'com.osrsduels'
+group = 'com.playerstatssync'
 version = '1.0.0'
 
 java {
@@ -37,7 +37,7 @@ tasks.withType(JavaCompile) {
 
 task runClient(type: JavaExec) {
     classpath = sourceSets.test.runtimeClasspath
-    mainClass = 'com.osrsduels.OsrsDuelsPluginTest'
+    mainClass = 'com.playerstatssync.PlayerStatsSyncPluginTest'
     jvmArgs = [
         '-ea',
         '-Xmx768m',

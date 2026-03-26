@@ -1,4 +1,4 @@
-package com.osrsduels;
+package com.playerstatssync;
 
 import net.runelite.client.ui.ColorScheme;
 import net.runelite.client.ui.PluginPanel;
@@ -11,12 +11,12 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 
-public class OsrsDuelsPanel extends PluginPanel implements SyncService.SyncStatusListener
+public class PlayerStatsSyncPanel extends PluginPanel implements SyncService.SyncStatusListener
 {
     private static final String WEBSITE_URL = "https://osrs-duels.vercel.app";
 
-    private final OsrsDuelsPlugin plugin;
-    private final OsrsDuelsConfig config;
+    private final PlayerStatsSyncPlugin plugin;
+    private final PlayerStatsSyncConfig config;
 
     private final JLabel statusLabel;
     private final JLabel lastSyncLabel;
@@ -36,7 +36,7 @@ public class OsrsDuelsPanel extends PluginPanel implements SyncService.SyncStatu
     private static final DateTimeFormatter TIME_FORMAT = DateTimeFormatter.ofPattern("HH:mm:ss")
         .withZone(ZoneId.systemDefault());
 
-    public OsrsDuelsPanel(OsrsDuelsPlugin plugin, OsrsDuelsConfig config)
+    public PlayerStatsSyncPanel(PlayerStatsSyncPlugin plugin, PlayerStatsSyncConfig config)
     {
         this.plugin = plugin;
         this.config = config;
@@ -46,7 +46,7 @@ public class OsrsDuelsPanel extends PluginPanel implements SyncService.SyncStatu
         setBackground(ColorScheme.DARK_GRAY_COLOR);
 
         // Header
-        JLabel titleLabel = new JLabel("OSRS Duels");
+        JLabel titleLabel = new JLabel("Player Stats Sync");
         titleLabel.setForeground(Color.WHITE);
         titleLabel.setFont(titleLabel.getFont().deriveFont(Font.BOLD, 16f));
         titleLabel.setAlignmentX(Component.LEFT_ALIGNMENT);
@@ -69,7 +69,7 @@ public class OsrsDuelsPanel extends PluginPanel implements SyncService.SyncStatu
 
         JLabel setupText = new JLabel(
             "<html><body style='width: 160px'>"
-            + "To start dueling, create an account and get your API Sync Key at the website below."
+            + "To get started, create an account and get your API Sync Key at the website below."
             + "<br><br>"
             + "Then paste your key into the <b>API Sync Key</b> field in the plugin settings."
             + "</body></html>"
@@ -190,7 +190,7 @@ public class OsrsDuelsPanel extends PluginPanel implements SyncService.SyncStatu
         add(Box.createVerticalStrut(10));
 
         // Website link (always visible)
-        JButton websiteButton = new JButton("Open OSRS Duels Website");
+        JButton websiteButton = new JButton("Open Website");
         websiteButton.setFocusPainted(false);
         websiteButton.setAlignmentX(Component.LEFT_ALIGNMENT);
         websiteButton.setMaximumSize(new Dimension(Integer.MAX_VALUE, websiteButton.getPreferredSize().height));
@@ -201,7 +201,7 @@ public class OsrsDuelsPanel extends PluginPanel implements SyncService.SyncStatu
         refreshConfigLabels();
     }
 
-    private void refreshConfigLabels()
+    public void refreshConfigLabels()
     {
         boolean needsSetup = config.apiSyncKey().isEmpty();
         setupPanel.setVisible(needsSetup);

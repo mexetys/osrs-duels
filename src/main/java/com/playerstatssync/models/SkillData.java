@@ -1,4 +1,4 @@
-package com.osrsduels.models;
+package com.playerstatssync.models;
 
 public class SkillData
 {

@@ -1,14 +1,14 @@
-package com.osrsduels;
+package com.playerstatssync;
 
 import net.runelite.client.RuneLite;
 import net.runelite.client.externalplugins.ExternalPluginManager;
 
 @SuppressWarnings("ALL")
-public class OsrsDuelsPluginTest
+public class PlayerStatsSyncPluginTest
 {
     public static void main(String[] args) throws Exception
     {
-        ExternalPluginManager.loadBuiltin(OsrsDuelsPlugin.class);
+        ExternalPluginManager.loadBuiltin(PlayerStatsSyncPlugin.class);
         RuneLite.main(args);
     }
 }

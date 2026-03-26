@@ -1,18 +1,13 @@
-package com.osrsduels;
+package com.playerstatssync;
 
-import com.osrsduels.models.SyncPayload;
+import com.playerstatssync.models.SyncPayload;
 import com.google.gson.Gson;
 import com.google.inject.Provides;
 import net.runelite.api.Client;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import net.runelite.api.GameState;
-import net.runelite.api.InventoryID;
 import net.runelite.api.events.GameStateChanged;
-import net.runelite.api.events.ItemContainerChanged;
-import net.runelite.api.events.WidgetClosed;
-import net.runelite.api.events.WidgetLoaded;
-import net.runelite.api.widgets.InterfaceID;
 import net.runelite.client.callback.ClientThread;
 import net.runelite.client.config.ConfigManager;
 import net.runelite.client.events.ConfigChanged;
@@ -25,17 +20,18 @@ import net.runelite.client.util.ImageUtil;
 import okhttp3.OkHttpClient;
 
 import javax.inject.Inject;
+import javax.swing.SwingUtilities;
 import java.awt.image.BufferedImage;
 import java.util.concurrent.ScheduledExecutorService;
 
 @PluginDescriptor(
-    name = "OSRS Duels",
-    description = "Syncs player data to the OSRS Duels web dashboard",
-    tags = {"osrs", "duels", "sync", "bank", "skills"}
+    name = "Player Stats Sync",
+    description = "Syncs your player stats to a web dashboard",
+    tags = {"sync", "skills", "stats", "dashboard"}
 )
-public class OsrsDuelsPlugin extends Plugin
+public class PlayerStatsSyncPlugin extends Plugin
 {
-    private static final Logger log = LoggerFactory.getLogger(OsrsDuelsPlugin.class);
+    private static final Logger log = LoggerFactory.getLogger(PlayerStatsSyncPlugin.class);
 
     @Inject
     private Client client;
@@ -44,7 +40,7 @@ public class OsrsDuelsPlugin extends Plugin
     private ClientThread clientThread;
 
     @Inject
-    private OsrsDuelsConfig config;
+    private PlayerStatsSyncConfig config;
 
     @Inject
     private ClientToolbar clientToolbar;
@@ -60,27 +56,26 @@ public class OsrsDuelsPlugin extends Plugin
 
     private DataCollector dataCollector;
     private SyncService syncService;
-    private OsrsDuelsPanel panel;
+    private PlayerStatsSyncPanel panel;
     private NavigationButton navButton;
 
-    private volatile boolean bankOpen = false;
     private volatile boolean periodicSyncStarted = false;
 
     @Override
     protected void startUp() throws Exception
     {
-        log.info("OSRS Duels starting up");
+        log.info("Player Stats Sync starting up");
 
         dataCollector = new DataCollector(client);
         syncService = new SyncService(config, gson, okHttpClient, executor);
 
-        panel = new OsrsDuelsPanel(this, config);
+        panel = new PlayerStatsSyncPanel(this, config);
         syncService.setStatusListener(panel);
 
         BufferedImage icon;
         try
         {
-            icon = ImageUtil.loadImageResource(getClass(), "/com/osrsduels/icon.png");
+            icon = ImageUtil.loadImageResource(getClass(), "/com/playerstatssync/icon.png");
         }
         catch (Exception e)
         {
@@ -89,7 +84,7 @@ public class OsrsDuelsPlugin extends Plugin
         }
 
         navButton = NavigationButton.builder()
-            .tooltip("OSRS Duels")
+            .tooltip("Player Stats Sync")
             .icon(icon)
             .priority(10)
             .panel(panel)
@@ -101,19 +96,17 @@ public class OsrsDuelsPlugin extends Plugin
     @Override
     protected void shutDown() throws Exception
     {
-        log.info("OSRS Duels shutting down");
+        log.info("Player Stats Sync shutting down");
 
         clientToolbar.removeNavigation(navButton);
         syncService.shutdown();
-        dataCollector.clearCache();
-        bankOpen = false;
         periodicSyncStarted = false;
     }
 
     @Subscribe
     public void onConfigChanged(ConfigChanged event)
     {
-        if (!"osrsduels".equals(event.getGroup()))
+        if (!"playerstatssync".equals(event.getGroup()))
         {
             return;
         }
@@ -123,6 +116,8 @@ public class OsrsDuelsPlugin extends Plugin
             log.info("Sync interval changed, restarting periodic sync");
             syncService.startPeriodicSync(this::doPeriodicSync);
         }
+
+        SwingUtilities.invokeLater(() -> panel.refreshConfigLabels());
     }
 
     @Subscribe
@@ -146,7 +141,6 @@ public class OsrsDuelsPlugin extends Plugin
         {
             periodicSyncStarted = false;
             syncService.stopPeriodicSync();
-            dataCollector.clearCache();
         }
     }
 
@@ -162,43 +156,6 @@ public class OsrsDuelsPlugin extends Plugin
                 }
             }
         });
-    }
-
-    @Subscribe
-    public void onItemContainerChanged(ItemContainerChanged event)
-    {
-        int containerId = event.getContainerId();
-
-        if (containerId == InventoryID.BANK.getId())
-        {
-            if (bankOpen)
-            {
-                dataCollector.updateBank();
-            }
-        }
-        else if (containerId == DataCollector.LOOTING_BAG_CONTAINER_ID)
-        {
-            dataCollector.updateLootingBag();
-        }
-    }
-
-    @Subscribe
-    public void onWidgetLoaded(WidgetLoaded event)
-    {
-        if (event.getGroupId() == InterfaceID.BANK)
-        {
-            bankOpen = true;
-            dataCollector.updateBank();
-        }
-    }
-
-    @Subscribe
-    public void onWidgetClosed(WidgetClosed event)
-    {
-        if (event.getGroupId() == InterfaceID.BANK)
-        {
-            bankOpen = false;
-        }
     }
 
     public void forceSync()
@@ -225,8 +182,8 @@ public class OsrsDuelsPlugin extends Plugin
     }
 
     @Provides
-    OsrsDuelsConfig provideConfig(ConfigManager configManager)
+    PlayerStatsSyncConfig provideConfig(ConfigManager configManager)
     {
-        return configManager.getConfig(OsrsDuelsConfig.class);
+        return configManager.getConfig(PlayerStatsSyncConfig.class);
     }
 }
